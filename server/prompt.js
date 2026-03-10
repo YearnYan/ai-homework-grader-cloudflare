@@ -28,6 +28,7 @@ export function buildSystemPrompt() {
     '      "subject": "学科名",',
     '      "sourcePageIndex": 1,',
     '      "sourcePageLabel": "来源页标签",',
+    '      "answerRegion": { "x": 0.1, "y": 0.2, "width": 0.3, "height": 0.2 },',
     '      "decision": "correct|wrong|partial",',
     '      "score": 0,',
     '      "fullScore": 5,',
@@ -43,7 +44,9 @@ export function buildSystemPrompt() {
     "1) 每题都必须有score，且score >= 0。",
     "2) 若题目看不到分值规则：fullScore = null，remark必须包含固定短语。",
     "3) sourcePageIndex必须对应输入页码；sourcePageLabel必须尽量对应输入标签。",
-    "4) 无法判定时将decision设为partial，并明确说明证据不足。"
+    "4) answerRegion是题目在页面中的归一化区域坐标，范围0~1，必须尽量准确。",
+    "5) 若无法可靠定位区域，可将answerRegion设为null。",
+    "6) 无法判定时将decision设为partial，并明确说明证据不足。"
   ].join("\n");
 }
 
@@ -74,7 +77,7 @@ export function buildBatchUserPrompt({
     mappingLine,
     "请严格按映射填写每题的sourcePageIndex和sourcePageLabel。",
     "每道题都必须输出原题摘录(originalQuestionText)和学生作答摘录(studentAnswerText)。",
+    "请尽量输出每题在页面中的answerRegion归一化坐标，便于可视化标注。",
     `未见分值规则时，remark必须包含“${REQUIRED_REMARK}”。`
   ].join("\n");
 }
-

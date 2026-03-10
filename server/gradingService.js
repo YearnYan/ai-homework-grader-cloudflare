@@ -147,6 +147,13 @@ function normalizeNumber(value, fallback) {
   return Number(num.toFixed(2));
 }
 
+function normalizeUnitNumber(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return null;
+  if (num < 0 || num > 1) return null;
+  return Number(num.toFixed(4));
+}
+
 function normalizePositiveInt(value, fallback = null) {
   if (value === null || value === undefined || value === "") return fallback;
   const num = Number(value);
@@ -159,6 +166,31 @@ function normalizePositiveInt(value, fallback = null) {
 function sanitizeText(value, fallback) {
   const text = String(value || "").trim();
   return text || fallback;
+}
+
+function sanitizeAnswerRegion(region) {
+  if (!region || typeof region !== "object") return null;
+  const x = normalizeUnitNumber(region.x);
+  const y = normalizeUnitNumber(region.y);
+  const width = normalizeUnitNumber(region.width);
+  const height = normalizeUnitNumber(region.height);
+
+  if (x === null || y === null || width === null || height === null) {
+    return null;
+  }
+
+  // 边界修正，确保区域不越界
+  const maxWidth = Number((1 - x).toFixed(4));
+  const maxHeight = Number((1 - y).toFixed(4));
+  const safeWidth = Math.max(0.03, Math.min(width, maxWidth));
+  const safeHeight = Math.max(0.03, Math.min(height, maxHeight));
+
+  return {
+    x,
+    y,
+    width: Number(safeWidth.toFixed(4)),
+    height: Number(safeHeight.toFixed(4))
+  };
 }
 
 function resolvePageSource(question, batchPages, globalLookup) {
@@ -229,6 +261,7 @@ function sanitizeQuestion(question, index, batchPages, globalLookup) {
     subject: sanitizeText(question?.subject, "未识别"),
     sourcePageIndex: pageSource.sourcePageIndex,
     sourcePageLabel: pageSource.sourcePageLabel || "未识别来源",
+    answerRegion: sanitizeAnswerRegion(question?.answerRegion),
     decision,
     score,
     fullScore,
@@ -377,6 +410,7 @@ function buildFailedBatchFallback(error, batch, batchIndex) {
         subject: "未识别",
         sourcePageIndex: sourcePage.pageIndex || null,
         sourcePageLabel: sourcePage.label || "未识别来源",
+        answerRegion: null,
         decision: "partial",
         score: 0,
         fullScore: null,
@@ -447,4 +481,3 @@ export async function gradeHomework({ pages, filesMeta, subjectHint }) {
     warnings
   };
 }
-

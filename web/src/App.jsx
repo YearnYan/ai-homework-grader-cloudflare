@@ -61,6 +61,39 @@ function filterQuestion(list, filterValue) {
   return list.filter((item) => item.decision === filterValue);
 }
 
+function clamp01(value, fallback = 0.5) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  if (num < 0) return 0;
+  if (num > 1) return 1;
+  return num;
+}
+
+function getFallbackPoint(index, total) {
+  const safeTotal = Math.max(1, total);
+  const cols = safeTotal <= 3 ? safeTotal : 4;
+  const rows = Math.ceil(safeTotal / cols);
+  const col = index % cols;
+  const row = Math.floor(index / cols);
+  const x = (col + 0.5) / cols;
+  const y = (row + 0.5) / rows;
+  return {
+    x: clamp01(x, 0.5),
+    y: clamp01(y, 0.5)
+  };
+}
+
+function getMarkerPoint(question, index, total) {
+  const region = question?.answerRegion;
+  if (region && typeof region === "object") {
+    return {
+      x: clamp01(Number(region.x) + Number(region.width || 0) / 2, 0.5),
+      y: clamp01(Number(region.y) + Number(region.height || 0) / 2, 0.5)
+    };
+  }
+  return getFallbackPoint(index, total);
+}
+
 export default function App() {
   const [subjectHint, setSubjectHint] = useState("");
   const [filesMeta, setFilesMeta] = useState([]);
@@ -153,6 +186,89 @@ export default function App() {
 
     return groups;
   }, [visibleQuestions, pageLabelByIndex, pagePreviewByLabel]);
+
+  const visualReportData = useMemo(() => {
+    const pageByIndex = new Map();
+    const pageByLabel = new Map();
+    pages.forEach((item) => {
+      pageByIndex.set(item.pageIndex, item);
+      pageByLabel.set(item.pageLabel, item);
+    });
+
+    const groups = new Map();
+    questionList.forEach((question, index) => {
+      const sourceIndex = Number.isFinite(Number(question.sourcePageIndex))
+        ? Number(question.sourcePageIndex)
+        : null;
+      const sourceLabel =
+        String(question.sourcePageLabel || "").trim() ||
+        (sourceIndex ? pageLabelByIndex.get(sourceIndex) : "") ||
+        "未识别来源";
+      const key = sourceIndex ? `idx-${sourceIndex}` : `label-${sourceLabel}`;
+
+      if (!groups.has(key)) {
+        const pageRef = (sourceIndex && pageByIndex.get(sourceIndex)) || pageByLabel.get(sourceLabel);
+        groups.set(key, {
+          key,
+          sourceIndex,
+          sourceLabel,
+          image: pageRef?.dataUrl || null,
+          totalScore: 0,
+          totalFullScore: 0,
+          hasUnknownFullScore: false,
+          correctCount: 0,
+          partialCount: 0,
+          wrongCount: 0,
+          questions: []
+        });
+      }
+
+      const group = groups.get(key);
+      group.totalScore += Number(question.score) || 0;
+      if (question.fullScore === null || question.fullScore === undefined) {
+        group.hasUnknownFullScore = true;
+      } else {
+        group.totalFullScore += Number(question.fullScore) || 0;
+      }
+      if (question.decision === "correct") group.correctCount += 1;
+      if (question.decision === "partial") group.partialCount += 1;
+      if (question.decision === "wrong") group.wrongCount += 1;
+      group.questions.push({
+        ...question,
+        marker: getMarkerPoint(question, group.questions.length, Math.max(1, 12)),
+        orderInPage: group.questions.length + 1,
+        globalOrder: index + 1
+      });
+    });
+
+    const pagesSummary = Array.from(groups.values())
+      .map((item) => ({
+        ...item,
+        totalScore: Number(item.totalScore.toFixed(2)),
+        totalFullScore: Number(item.totalFullScore.toFixed(2)),
+        questionCount: item.questions.length
+      }))
+      .sort((a, b) => {
+        if (a.sourceIndex && b.sourceIndex) return a.sourceIndex - b.sourceIndex;
+        if (a.sourceIndex) return -1;
+        if (b.sourceIndex) return 1;
+        return a.sourceLabel.localeCompare(b.sourceLabel);
+      });
+
+    const total = Math.max(1, questionList.length);
+    const correctRate = Number(((filterCountMap.correct / total) * 100).toFixed(1));
+    const partialRate = Number(((filterCountMap.partial / total) * 100).toFixed(1));
+    const wrongRate = Number((100 - correctRate - partialRate).toFixed(1));
+
+    return {
+      pagesSummary,
+      rate: {
+        correctRate,
+        partialRate,
+        wrongRate
+      }
+    };
+  }, [pages, questionList, pageLabelByIndex, filterCountMap]);
 
   useEffect(() => {
     setVisibleCount(RESULT_CHUNK_SIZE);
@@ -370,6 +486,102 @@ export default function App() {
               </div>
             </section>
 
+            <section className="panel visual-report-panel">
+              <div className="visual-report-head">
+                <h3>可视化批改总览</h3>
+                <p>
+                  绿色=正确，橙色=部分正确，红色=错误。每个标记对应一道题的得分与位置。
+                </p>
+              </div>
+
+              <div className="decision-rate-bar">
+                <div
+                  className="decision-segment segment-correct"
+                  style={{ width: `${visualReportData.rate.correctRate}%` }}
+                  title={`正确 ${visualReportData.rate.correctRate}%`}
+                />
+                <div
+                  className="decision-segment segment-partial"
+                  style={{ width: `${visualReportData.rate.partialRate}%` }}
+                  title={`部分正确 ${visualReportData.rate.partialRate}%`}
+                />
+                <div
+                  className="decision-segment segment-wrong"
+                  style={{ width: `${visualReportData.rate.wrongRate}%` }}
+                  title={`错误 ${visualReportData.rate.wrongRate}%`}
+                />
+              </div>
+
+              <div className="decision-rate-labels">
+                <span>正确 {visualReportData.rate.correctRate}%</span>
+                <span>部分正确 {visualReportData.rate.partialRate}%</span>
+                <span>错误 {visualReportData.rate.wrongRate}%</span>
+              </div>
+
+              <div className="visual-pages-grid">
+                {visualReportData.pagesSummary.map((pageItem) => (
+                  <article className="visual-page-card" key={`visual-${pageItem.key}`}>
+                    <header className="visual-page-head">
+                      <div>
+                        <h4>{pageItem.sourceLabel}</h4>
+                        <p>
+                          页码：{pageItem.sourceIndex || "未识别"} · 题目：{pageItem.questionCount} · 得分：
+                          {pageItem.totalScore}
+                          {" / "}
+                          {pageItem.hasUnknownFullScore ? "满分不完整" : pageItem.totalFullScore}
+                        </p>
+                      </div>
+                      <div className="visual-page-mini">
+                        <span className="mini-correct">{pageItem.correctCount}</span>
+                        <span className="mini-partial">{pageItem.partialCount}</span>
+                        <span className="mini-wrong">{pageItem.wrongCount}</span>
+                      </div>
+                    </header>
+
+                    <div className="visual-canvas">
+                      {pageItem.image ? (
+                        <img src={pageItem.image} alt={pageItem.sourceLabel} className="visual-image" />
+                      ) : (
+                        <div className="visual-noimage">无来源图像</div>
+                      )}
+
+                      {pageItem.questions.map((question, qIndex) => {
+                        const region = question.answerRegion;
+                        const marker = getMarkerPoint(question, qIndex, pageItem.questions.length);
+                        const left = `${marker.x * 100}%`;
+                        const top = `${marker.y * 100}%`;
+                        return (
+                          <div key={`${pageItem.key}-${question.questionNo}-${qIndex}`}>
+                            {region ? (
+                              <div
+                                className={`answer-region region-${question.decision}`}
+                                style={{
+                                  left: `${region.x * 100}%`,
+                                  top: `${region.y * 100}%`,
+                                  width: `${region.width * 100}%`,
+                                  height: `${region.height * 100}%`
+                                }}
+                                title={`${question.questionNo} 区域`}
+                              />
+                            ) : null}
+
+                            <div
+                              className={`score-marker marker-${question.decision}`}
+                              style={{ left, top }}
+                              title={`${question.questionNo}：${question.score}/${question.fullScore ?? "未标注"}`}
+                            >
+                              <em>{question.questionNo || question.orderInPage}</em>
+                              <strong>{question.score}</strong>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
+
             <section className="panel filter-panel">
               {FILTER_OPTIONS.map((item) => {
                 const isActive = decisionFilter === item.value;
@@ -511,4 +723,3 @@ export default function App() {
     </div>
   );
 }
-
