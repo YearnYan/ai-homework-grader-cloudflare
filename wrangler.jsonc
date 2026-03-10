@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "yearnyan-ai-homework-grader",
+  "main": "cloudflare/worker.js",
+  "compatibility_date": "2026-03-10",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "./web/dist",
+    "binding": "ASSETS"
+  },
+  "vars": {
+    "OPENAI_BASE_URL": "https://api.linapi.net/v1",
+    "OPENAI_MODEL": "gemini-3-flash-preview",
+    "GRADE_BATCH_SIZE": "4",
+    "GRADE_CONCURRENCY": "2"
+  }
+}
+

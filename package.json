@@ -5,7 +5,12 @@
     "install:all": "npm --prefix server install && npm --prefix web install",
     "dev": "concurrently \"npm --prefix server run dev\" \"npm --prefix web run dev\"",
     "build": "npm --prefix web run build",
-    "start": "npm --prefix server run start"
+    "start": "npm --prefix server run start",
+    "deploy:cf": "npm run build && wrangler deploy",
+    "cf:dev": "npm run build && wrangler dev"
+  },
+  "dependencies": {
+    "openai": "^4.104.0"
   },
   "devDependencies": {
     "concurrently": "^9.2.1"

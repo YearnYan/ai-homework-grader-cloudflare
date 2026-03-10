@@ -3,5 +3,6 @@ web/node_modules/
 server/node_modules/
 web/dist/
 server/.env
+.wrangler/
 .DS_Store
 npm-debug.log*
